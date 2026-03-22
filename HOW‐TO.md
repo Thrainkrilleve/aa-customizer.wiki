@@ -12,6 +12,8 @@ So, the work around is either:
 
 * B: Do the setup to allow the images to be hosted directly in Auth:
 
+## Docker Setup
+
  > Modify the docker-compose.yml file to include the following
 
 ![alt](https://i.imgur.com/3i1hPIO.png)
