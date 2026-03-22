@@ -6,7 +6,8 @@ As of 3/22/2026:
 
 Initial testing on beta site proves to be a success. Minor issues with AA 5.x not allowing custom css.
 
-```March 22, 2026, 6:05 p.m. ERROR [render:136]
+```
+March 22, 2026, 6:05 p.m. ERROR [render:136]
 Rendering <function dashboard_admin at 0x7f1ec2a794e0> failed!
 
 Traceback (most recent call last):
@@ -21,4 +22,6 @@ Traceback (most recent call last):
                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File "/usr/local/lib/python3.12/site-packages/django/template/loader.py", line 19, in get_template
     raise TemplateDoesNotExist(template_name, chain=chain)
-django.template.exceptions.TemplateDoesNotExist: admin-status/include.html```
+django.template.exceptions.TemplateDoesNotExist: admin-status/include.html
+
+```
