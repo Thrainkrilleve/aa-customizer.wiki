@@ -146,7 +146,7 @@ Use a landing page with a normal button trigger, then keep the real login card i
 
 ## 2) CSS pattern
 
-Save this as `login-hidden.css`:
+Save this as `your.css`:
 
 ```css
 :root {
