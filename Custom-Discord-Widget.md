@@ -287,6 +287,112 @@ to add it), a few hard-won lessons:
   `@tasks.loop(seconds=...)` interval above) — role ID changes are read
   fresh on every loop tick, so those apply without a restart.
 
+## Optional: show members grouped by role
+
+The cog in Step 2 treats `ROSTER_WIDGET_ROLE_IDS` as "show anyone with *any*
+of these roles" — one flat, combined list. If you want separate sections
+per role instead (e.g. "Officers" shown above "Members"), change the
+settings shape to an **ordered** list of `(role_id, label)` pairs and
+assign each member to the *first* matching group only, so nobody shows up
+twice if they hold more than one of the configured roles:
+
+```python
+# settings — order matters: first match wins for members with multiple roles
+ROSTER_WIDGET_ROLE_GROUPS = [
+    (111111111111111111, "Officers"),
+    (222222222222222222, "Members"),
+]
+```
+
+```python
+@tasks.loop(seconds=getattr(settings, "ROSTER_WIDGET_REFRESH_SECONDS", 60))
+async def refresh_roster(self):
+    guild_id = getattr(settings, "DISCORD_GUILD_ID", None)
+    role_groups = getattr(settings, "ROSTER_WIDGET_ROLE_GROUPS", [])
+    output_path = getattr(
+        settings, "ROSTER_WIDGET_OUTPUT_PATH", "/var/www/myauth/media/roster.json"
+    )
+    if not guild_id or not role_groups:
+        logger.warning(
+            "RosterWidget: DISCORD_GUILD_ID or ROSTER_WIDGET_ROLE_GROUPS not configured, skipping"
+        )
+        return
+
+    guild = self.bot.get_guild(int(guild_id))
+    if guild is None:
+        logger.warning("RosterWidget: bot is not in guild %s", guild_id)
+        return
+
+    assigned = set()  # member IDs already placed in an earlier (higher-priority) group
+    groups = []
+    online_count = 0
+
+    for role_id, label in role_groups:
+        group_members = []
+        for member in guild.members:
+            if member.bot or member.id in assigned:
+                continue
+            if not any(r.id == role_id for r in member.roles):
+                continue
+            status = str(member.status)
+            if status == "offline":
+                continue  # list is online-only
+            assigned.add(member.id)
+            online_count += 1
+            group_members.append(
+                {
+                    "name": member.display_name,
+                    "avatar": str(member.display_avatar.url),
+                    "status": status,
+                }
+            )
+        groups.append({"label": label, "members": group_members})
+
+    payload = {"online_count": online_count, "groups": groups}
+
+    try:
+        os.makedirs(os.path.dirname(output_path), exist_ok=True)
+        tmp_path = output_path + ".tmp"
+        with open(tmp_path, "w") as f:
+            json.dump(payload, f)
+        os.replace(tmp_path, output_path)
+    except OSError:
+        logger.exception("RosterWidget: failed to write roster file to %s", output_path)
+```
+
+Frontend — render one section per group instead of one flat list:
+
+```html
+<script>
+fetch('/media/roster.json')
+  .then(function (r) { return r.json(); })
+  .then(function (data) {
+    document.getElementById('my-discord-status').textContent =
+      data.online_count + ' Members Online';
+
+    var container = document.getElementById('my-discord-members');
+    container.innerHTML = data.groups.map(function (group) {
+      if (!group.members.length) return '';
+      return '<div class="member-group">' +
+        '<div class="member-group-label">' + group.label + '</div>' +
+        group.members.map(function (m) {
+          return '<div class="member-row">' +
+            '<img src="' + m.avatar + '" alt="" width="22" height="22" style="border-radius:50%">' +
+            '<span>' + m.name + '</span>' +
+            '</div>';
+        }).join('') +
+        '</div>';
+    }).join('');
+  })
+  .catch(function (e) { console.error('Roster fetch error', e); });
+</script>
+```
+
+A role with zero currently-online matching members is skipped entirely
+(empty groups are filtered out via the `if (!group.members.length)` check)
+rather than showing an empty, awkward heading.
+
+
 ## Extending this
 
 - Filter out specific member IDs (e.g. alts/bots not caught by
