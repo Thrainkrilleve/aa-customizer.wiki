@@ -393,6 +393,72 @@ A role with zero currently-online matching members is skipped entirely
 rather than showing an empty, awkward heading.
 
 
+## Optional: detect stale data and hide the widget
+
+If the bot loses its connection, gets rate-limited, or the container is
+down, `roster.json` just stops updating — the file (and whatever counts
+it last held) stays on disk untouched, and the widget will keep
+confidently displaying old, wrong data forever with no indication
+anything is wrong. Stamp every write with a timestamp, and have the
+frontend refuse to trust data that's too old.
+
+Cog — add a `generated_at` field on every write:
+
+```python
+from django.utils import timezone
+
+# ...inside refresh_roster(), when building payload:
+payload = {
+    "generated_at": timezone.now().isoformat(),
+    "online_count": online_count,
+    "members": members,  # or "groups": groups, if using the grouped variant
+}
+```
+
+Frontend — treat data older than a threshold (e.g. 3× the refresh
+interval, to tolerate a couple of missed cycles) as stale and hide the
+widget instead of showing it:
+
+```html
+<script>
+var MAX_AGE_MS = 3 * 60 * 1000; // 3x a 60s refresh interval — match your ROSTER_WIDGET_REFRESH_SECONDS
+
+fetch('/media/roster.json')
+  .then(function (r) { return r.json(); })
+  .then(function (data) {
+    var generatedAt = Date.parse(data.generated_at);
+    var isStale = !generatedAt || (Date.now() - generatedAt) > MAX_AGE_MS;
+
+    var widget = document.getElementById('my-discord-widget');
+    if (isStale) {
+      widget.style.display = 'none';
+      return;
+    }
+
+    document.getElementById('my-discord-status').textContent =
+      data.online_count + ' Members Online';
+    document.getElementById('my-discord-members').innerHTML =
+      data.members.map(function (m) {
+        return '<div class="member-row">' +
+          '<img src="' + m.avatar + '" alt="" width="22" height="22" style="border-radius:50%">' +
+          '<span>' + m.name + '</span>' +
+          '</div>';
+      }).join('');
+  })
+  .catch(function (e) {
+    console.error('Roster fetch error', e);
+    var widget = document.getElementById('my-discord-widget');
+    if (widget) widget.style.display = 'none'; // fetch itself failed — hide rather than show nothing useful
+  });
+</script>
+```
+
+This fails silently from the visitor's perspective (the widget just isn't
+there) rather than embarrassingly showing "0 Members Online" or a roster
+from three days ago. Worth also alerting yourself separately (e.g. a
+Celery/monitoring check on the file's mtime) since the frontend hiding it
+is a user-facing safety net, not a notification that something's broken.
+
 ## Extending this
 
 - Filter out specific member IDs (e.g. alts/bots not caught by
